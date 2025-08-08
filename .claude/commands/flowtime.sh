@@ -12,6 +12,8 @@ OUTPUT="flowtime.csv"
 DAYS_BACK=2
 TYPES="Bug"
 MOCK_FLAG=""
+RESUME_FLAG=""
+TIMEOUT=30
 
 # Parse arguments
 while [[ $# -gt 0 ]]; do
@@ -32,6 +34,14 @@ while [[ $# -gt 0 ]]; do
             OUTPUT="$2"
             shift 2
             ;;
+        --resume)
+            RESUME_FLAG="--resume"
+            shift
+            ;;
+        --timeout)
+            TIMEOUT="$2"
+            shift 2
+            ;;
         --help|-h)
             echo "FlowTime - Azure DevOps Flow Time Analysis"
             echo ""
@@ -42,6 +52,8 @@ while [[ $# -gt 0 ]]; do
             echo "  --days-back N       Look back N days (default: 2)"
             echo "  --types \"Bug,Story\" Work item types to analyze (default: \"Bug\")"
             echo "  --output file.csv   Output CSV file (default: flowtime.csv)"
+            echo "  --resume            Resume from previous interrupted run"
+            echo "  --timeout N         HTTP timeout in seconds (default: 30)"
             echo "  --help, -h          Show this help message"
             echo ""
             echo "Examples:"
@@ -49,6 +61,7 @@ while [[ $# -gt 0 ]]; do
             echo "  /flowtime --mock                            # Use mock data"
             echo "  /flowtime --days-back 7 --types \"Bug,Story\" # Last 7 days, bugs and stories"
             echo "  /flowtime --output my-report.csv            # Custom output file"
+            echo "  /flowtime --resume --timeout 60             # Resume with longer timeout"
             exit 0
             ;;
         *)
@@ -73,4 +86,4 @@ fi
 echo ""
 
 # Run the FlowTime CLI
-poetry run python -m src.flowtime.cli "$ORG" "$PROJECT" --output "$OUTPUT" --days-back "$DAYS_BACK" --types "$TYPES" $MOCK_FLAG
+poetry run python -m src.flowtime.cli "$ORG" "$PROJECT" --output "$OUTPUT" --days-back "$DAYS_BACK" --types "$TYPES" --timeout "$TIMEOUT" $MOCK_FLAG $RESUME_FLAG

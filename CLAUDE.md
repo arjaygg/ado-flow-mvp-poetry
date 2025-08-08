@@ -60,12 +60,16 @@ poetry run pytest -k "mock_data"
 export AZURE_DEVOPS_PAT=your_pat_here
 poetry run python -m src.flowtime.cli "https://dev.azure.com/YOUR-ORG" "YOUR-PROJECT" --output "flowtime.csv" --days-back 30 --types "Bug,User Story"
 
-# Using mock data (no Azure DevOps access needed)
+# Using enhanced mock data (realistic patterns, no Azure DevOps access needed)
 poetry run python -m src.flowtime.cli "https://dev.azure.com/YOUR-ORG" "YOUR-PROJECT" --output "test.csv" --mock
+
+# Resume interrupted runs (handles timeouts gracefully)
+poetry run python -m src.flowtime.cli "https://dev.azure.com/YOUR-ORG" "YOUR-PROJECT" --resume --timeout 60
 
 # Claude Code slash command (configure defaults in .claude/commands/flowtime.sh first)
 /flowtime --mock
 /flowtime --days-back 7 --types "Bug,User Story"
+/flowtime --resume --timeout 60
 ```
 
 ### Dashboard
@@ -103,6 +107,25 @@ The test suite focuses on:
 - Mocks HTTP responses to test error scenarios
 - Validates authentication failure handling
 - Tests Azure AD Conditional Access Policy detection
+
+## Performance & Reliability Improvements
+
+### Timeout Handling
+- **Configurable timeouts**: `--timeout` parameter (default: 30s)
+- **Individual request timeouts**: Each work item API call has timeout protection
+- **Graceful degradation**: Failed requests are logged but don't stop the entire process
+
+### Progress Resumption
+- **Automatic progress saving**: Every 10 processed items saved to `.resume.json` file
+- **Resume capability**: `--resume` flag continues from last successful checkpoint
+- **Cleanup on completion**: Resume files automatically deleted when run completes successfully
+
+### Enhanced Mock Data
+- **Realistic patterns**: Based on live Azure DevOps data patterns (394 items over 2 days)
+- **Proper ID ranges**: Work item IDs in observed range (1.8M - 2.0M+)
+- **Distribution modeling**: 70% closed items, 30% active (realistic workflow states)
+- **Flow time variance**: 1-21 day flow times with realistic state transitions
+- **Anonymized content**: Sensitive information redacted, generic bug/story titles
 
 ## Important Implementation Details
 

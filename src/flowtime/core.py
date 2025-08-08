@@ -4,8 +4,11 @@ import pandas as pd
 from datetime import datetime, timedelta
 import os
 import sys
+import time
+import json
+from pathlib import Path
 
-def compute_flow_time(org, project, days_back, types, out_path):
+def compute_flow_time(org, project, days_back, types, out_path, resume=False, timeout=30):
     pat = os.getenv("AZURE_DEVOPS_PAT")
     if not pat:
         print("❌ Error: AZURE_DEVOPS_PAT environment variable not set")
@@ -32,7 +35,20 @@ def compute_flow_time(org, project, days_back, types, out_path):
                  f"AND [System.ChangedDate] >= '{cutoff}'"
     }
 
-    with httpx.Client() as client:
+    # Resume functionality - check for partial results
+    resume_file = f"{out_path}.resume.json"
+    processed_ids = set()
+    records = []
+    
+    if resume and Path(resume_file).exists():
+        print(f"📂 Resuming from previous run: {resume_file}")
+        with open(resume_file, 'r') as f:
+            resume_data = json.load(f)
+            records = resume_data.get('records', [])
+            processed_ids = set(resume_data.get('processed_ids', []))
+        print(f"✅ Loaded {len(records)} previously processed records")
+    
+    with httpx.Client(timeout=httpx.Timeout(timeout, read=timeout)) as client:
         try:
             res = client.post(url, headers=headers, json=wiql)
             res.raise_for_status()
@@ -71,10 +87,13 @@ def compute_flow_time(org, project, days_back, types, out_path):
             sys.exit(1)
         ids = [item["id"] for item in res.json()["workItems"]]
 
-        records = []
-        print(f"📊 Found {len(ids)} work items. Fetching details...")
+        remaining_ids = [wid for wid in ids if wid not in processed_ids]
+        print(f"📊 Found {len(ids)} work items. {len(remaining_ids)} remaining to process...")
         
-        for i, wid in enumerate(ids, 1):
+        if not remaining_ids:
+            print("✅ All work items already processed!")
+        
+        for i, wid in enumerate(remaining_ids, len(processed_ids) + 1):
             try:
                 detail = client.get(f"{org}/_apis/wit/workitems/{wid}?api-version=7.1", headers=headers)
                 detail.raise_for_status()
@@ -93,8 +112,18 @@ def compute_flow_time(org, project, days_back, types, out_path):
                         if created and closed else None
                     )
                 })
+                processed_ids.add(wid)
                 print(f"✅ {i}/{len(ids)}: Work item {wid}")
                 
+                # Save progress every 10 items
+                if len(records) % 10 == 0:
+                    save_progress(resume_file, records, processed_ids)
+                    time.sleep(0.1)  # Brief pause to avoid rate limiting
+                
+            except httpx.TimeoutException:
+                print(f"⏱️  {i}/{len(ids)}: Timeout fetching work item {wid} - saving progress and continuing")
+                save_progress(resume_file, records, processed_ids)
+                continue
             except httpx.HTTPStatusError as e:
                 print(f"⚠️  {i}/{len(ids)}: Failed to fetch work item {wid} (HTTP {e.response.status_code})")
                 continue
@@ -108,6 +137,26 @@ def compute_flow_time(org, project, days_back, types, out_path):
         
     print(f"✅ Successfully processed {len(records)} work items")
     
+    # Final save and cleanup
+    save_progress(resume_file, records, processed_ids)
+    
     df = pd.DataFrame(records)
     df.to_csv(out_path, index=False)
     print(f"📁 Results saved to: {out_path}")
+    
+    # Clean up resume file on successful completion
+    if Path(resume_file).exists():
+        Path(resume_file).unlink()
+        print(f"🧹 Cleaned up resume file")
+
+
+def save_progress(resume_file, records, processed_ids):
+    """Save progress to resume file"""
+    resume_data = {
+        'records': records,
+        'processed_ids': list(processed_ids),
+        'last_updated': datetime.now().isoformat()
+    }
+    with open(resume_file, 'w') as f:
+        json.dump(resume_data, f, indent=2)
+    print(f"💾 Progress saved: {len(records)} records, {len(processed_ids)} processed")

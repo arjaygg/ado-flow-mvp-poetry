@@ -5,59 +5,113 @@ from datetime import datetime
 from .core import compute_flow_time
 
 def generate_mock_data(types, output_path):
-    """Generate mock flow time data for testing without Azure DevOps connectivity"""
-    # Sample test data from user (simplified for processing)
-    mock_data = [
-        {
-            "id": "12345",
-            "title": "Implement user authentication",
-            "type": "User Story",
-            "created_date": "2024-01-15T10:30:00Z",
-            "current_state": "Closed",
-            "state_transitions": [
-                {"to_state": "New", "date": "2024-01-15T10:30:00Z"},
-                {"to_state": "Active", "date": "2024-01-16T09:00:00Z"},
-                {"to_state": "Resolved", "date": "2024-01-20T15:30:00Z"},
-                {"to_state": "Closed", "date": "2024-01-22T11:00:00Z"}
-            ]
-        },
-        {
-            "id": "12346",
-            "title": "Fix login validation bug",
-            "type": "Bug",
-            "created_date": "2024-01-18T14:20:00Z",
-            "current_state": "Closed",
-            "state_transitions": [
-                {"to_state": "New", "date": "2024-01-18T14:20:00Z"},
-                {"to_state": "Active", "date": "2024-01-19T08:30:00Z"},
-                {"to_state": "Closed", "date": "2024-01-19T16:45:00Z"}
-            ]
-        },
-        {
-            "id": "12347",
-            "title": "Add password reset functionality",
-            "type": "User Story",
-            "created_date": "2024-01-10T11:15:00Z",
-            "current_state": "Closed",
-            "state_transitions": [
-                {"to_state": "New", "date": "2024-01-10T11:15:00Z"},
-                {"to_state": "Active", "date": "2024-01-12T10:00:00Z"},
-                {"to_state": "Resolved", "date": "2024-01-25T14:30:00Z"},
-                {"to_state": "Closed", "date": "2024-01-26T09:15:00Z"}
-            ]
-        },
-        {
-            "id": "12348",
-            "title": "Database connection timeout",
-            "type": "Bug",
-            "created_date": "2024-01-20T16:45:00Z",
-            "current_state": "Active",
-            "state_transitions": [
-                {"to_state": "New", "date": "2024-01-20T16:45:00Z"},
-                {"to_state": "Active", "date": "2024-01-21T09:00:00Z"}
-            ]
-        }
+    """Generate realistic mock flow time data based on live Azure DevOps patterns"""
+    import random
+    from datetime import datetime, timedelta
+    
+    # Generate realistic work item IDs in the range observed from live data
+    base_ids = list(range(1800000, 2026000, 1000))  # Pattern observed: 18xxxxx to 20xxxxx
+    random.shuffle(base_ids)
+    
+    # Realistic bug titles (anonymized)
+    bug_titles = [
+        "Authentication service intermittent failures",
+        "Database connection timeout in production", 
+        "UI component rendering incorrectly on mobile",
+        "Memory leak in background service",
+        "API response validation error",
+        "Null reference exception in data processing",
+        "Performance degradation in search functionality",
+        "Configuration loading error on startup",
+        "Cache invalidation not working correctly",
+        "Logging service throwing exceptions",
+        "File upload validation bypassed",
+        "Session timeout handling incorrect",
+        "Data synchronization race condition",
+        "Error handling missing in payment flow",
+        "Incorrect date format in reports"
     ]
+    
+    story_titles = [
+        "Implement enhanced user dashboard",
+        "Add multi-factor authentication support",
+        "Create automated reporting system",
+        "Enhance search and filtering capabilities", 
+        "Implement data export functionality",
+        "Add user preference management",
+        "Create audit trail functionality",
+        "Implement notification system",
+        "Add bulk operations support",
+        "Create admin configuration panel"
+    ]
+    
+    mock_data = []
+    
+    # Generate varying number of items based on type distribution from live data
+    for i, type_name in enumerate(types):
+        if type_name == "Bug":
+            # Generate 50-80 bugs (realistic range based on 394 total for 2 days)
+            count = random.randint(50, 80) 
+            titles = bug_titles
+        else:
+            # Generate 20-40 other items 
+            count = random.randint(20, 40)
+            titles = story_titles
+            
+        for j in range(count):
+            work_id = str(base_ids[i * 100 + j] + random.randint(1, 999))
+            
+            # Create dates with realistic patterns (last 2-30 days)
+            created_days_ago = random.randint(2, 30)
+            created_date = datetime.now() - timedelta(days=created_days_ago)
+            
+            # 70% of items are closed, 30% still active (realistic distribution)
+            is_closed = random.random() < 0.7
+            
+            title = random.choice(titles)
+            
+            state_transitions = [
+                {"to_state": "New", "date": created_date.isoformat() + "Z"}
+            ]
+            
+            # Add Active transition (usually 1-3 days after creation)
+            active_date = created_date + timedelta(days=random.randint(1, 3), 
+                                                   hours=random.randint(8, 17))
+            state_transitions.append({
+                "to_state": "Active", 
+                "date": active_date.isoformat() + "Z"
+            })
+            
+            current_state = "Active"
+            
+            if is_closed:
+                # Add closure (realistic flow time: 1-21 days from creation)
+                flow_days = random.randint(1, 21)
+                closed_date = created_date + timedelta(days=flow_days, 
+                                                       hours=random.randint(8, 17))
+                
+                # Sometimes add Resolved before Closed
+                if random.random() < 0.4:
+                    resolved_date = closed_date - timedelta(hours=random.randint(2, 24))
+                    state_transitions.append({
+                        "to_state": "Resolved",
+                        "date": resolved_date.isoformat() + "Z"
+                    })
+                
+                state_transitions.append({
+                    "to_state": "Closed",
+                    "date": closed_date.isoformat() + "Z"
+                })
+                current_state = "Closed"
+            
+            mock_data.append({
+                "id": work_id,
+                "title": title,
+                "type": type_name,
+                "created_date": created_date.isoformat() + "Z",
+                "current_state": current_state,
+                "state_transitions": state_transitions
+            })
     
     # Process mock data to calculate flow times
     records = []
@@ -110,13 +164,16 @@ def main():
     parser.add_argument("--types", "-t", default="User Story,Bug,Product Backlog Item", 
                        help="Comma-separated work item types")
     parser.add_argument("--mock", action="store_true", help="Generate mock data for testing (bypasses Azure DevOps API)")
+    parser.add_argument("--resume", action="store_true", help="Resume from previous interrupted run")
+    parser.add_argument("--timeout", type=int, default=30, help="HTTP timeout in seconds (default: 30)")
     
     args = parser.parse_args()
     
     if args.mock:
         generate_mock_data(args.types.split(","), args.output)
     else:
-        compute_flow_time(args.org, args.project, args.days_back, args.types.split(","), args.output)
+        compute_flow_time(args.org, args.project, args.days_back, args.types.split(","), args.output, 
+                         resume=args.resume, timeout=args.timeout)
 
 if __name__ == "__main__":
     main()
